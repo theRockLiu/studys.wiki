@@ -30,3 +30,14 @@ if (g != 0)
 下面是性能对比结果：
 
 ![http://preshing.com/images/acquire-timings.png](http://preshing.com/images/acquire-timings.png)
+
+4，data dependency ordering
+Now, I’ve said that PowerPC and ARM are weakly-ordered CPUs, but in fact, there are some cases where they do enforce memory ordering at the machine instruction level without the need for explicit memory barrier instructions. Specifically, these processors always preserve memory ordering between data-dependent instructions.
+
+Two machine instructions, executed in the same thread, are data-dependent whenever the first instruction outputs a value and the second instruction uses that value as input. The value could be written to register, as in the following PowerPC listing. Here, the first instruction loads a value into r9, and the second instruction treats r9 as a pointer for the next load:
+
+![http://preshing.com/images/data-dependency-1.png](http://preshing.com/images/data-dependency-1.png)
+
+上图中：Because there is a data dependency between these two instructions, the loads will be performed in-order.
+
+

@@ -1,12 +1,4 @@
 1，在C++11中，增加了memory order constaints：
-enum memory_order {
-    memory_order_relaxed,
-    memory_order_consume,
-    memory_order_acquire,
-    memory_order_release,
-    memory_order_acq_rel,
-    memory_order_seq_cst
-};
 注意：memory_order_acquire的约束是强于memory_order_consume的，所以完全可以用memory_order_acquire来代替memory_order_consume。
 
 2，讲解下acquire和release语义
@@ -34,3 +26,7 @@ if (g != 0)
 ![http://preshing.com/images/acquire-powerpc.png](http://preshing.com/images/acquire-powerpc.png)
 
 结果：PowerPC is a weakly-ordered CPU, which means that the compiler must emit memory barrier instructions to guarantee acquire semantics on multicore systems. In this case, GCC used a sequence of three instructions, cmp;bne;isync, as recommended here. (A single lwsync instruction would have done the job, too.)
+
+下面是性能对比结果：
+
+![http://preshing.com/images/acquire-timings.png](http://preshing.com/images/acquire-timings.png)

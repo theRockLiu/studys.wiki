@@ -56,7 +56,7 @@ There are other processor families that preserve data dependency ordering, too. 
 It goes without saying that strongly-ordered CPUs, such as Intel x86, x86-64 and SPARC (in TSO mode), also respect data dependency ordering.
 
 ### 5，Consume Semantics Are Designed to Exploit That
-总结下：consume semantics 利用了cpu的dependency order，性能好些，但是最好别用吧。
+总结下：consume semantics 利用了cpu的dependency order，性能好些，但是最好别用吧（很多时候编译器也偷懒，直接把consume的内部实现，用acquire来代替）。
 
 
 

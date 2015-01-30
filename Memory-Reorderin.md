@@ -99,13 +99,47 @@ Finally, the moment of truth. Here’s some sample output while running in Cygwi
 
 And there you have it! During this run, a memory reordering was detected approximately once every 6600 iterations. When I tested in Ubuntu on a Core 2 Duo E6300, the occurrences were even more rare. One begins to appreciate how subtle timing bugs can creep undetected into lock-free code.
 
-Now, suppose you wanted to eliminate those reorderings. There are at least two ways to do it. One way is to set thread affinities so that both worker threads run exclusively on the same CPU core. There’s no portable way to set affinities with Pthreads, but on Linux it can be accomplished as follows:
+**Now, suppose you wanted to eliminate those reorderings. There are at least two ways to do it. One way is to set thread affinities so that both worker threads run exclusively on the same CPU core**. There’s no portable way to set affinities with Pthreads, but on Linux it can be accomplished as follows:
 
     cpu_set_t cpus;
     CPU_ZERO(&cpus);
     CPU_SET(0, &cpus);
     pthread_setaffinity_np(thread1, sizeof(cpu_set_t), &cpus);
     pthread_setaffinity_np(thread2, sizeof(cpu_set_t), &cpus);
-After this change, the reordering disappears. That’s because a single processor never sees its own operations out of order, even when threads are pre-empted and rescheduled at arbitrary times. Of course, by locking both threads to a single core, we’ve left the other cores unused.
+After this change, the reordering disappears. **That’s because a single processor never sees its own operations out of order, even when threads are pre-empted and rescheduled at arbitrary times**. Of course, by locking both threads to a single core, we’ve left the other cores unused.
 
 On a related note, I compiled and ran this sample on Playstation 3, and no memory reordering was detected. This suggests (but doesn’t confirm) that the two hardware threads inside the PPU may effectively act as a single processor, with very fine-grained hardware scheduling.
+
+Preventing It With a StoreLoad Barrier
+
+Another way to prevent memory reordering in this sample is to introduce a CPU barrier between the two instructions. Here, we’d like to prevent the effective reordering of a store followed by a load. In common barrier parlance, we need a StoreLoad barrier.
+
+**On x86/64 processors, there is no specific instruction which acts only as a StoreLoad barrier, but there are several instructions which do that and more. The mfence instruction is a full memory barrier, which prevents memory reordering of any kind**. In GCC, it can be implemented as follows:
+
+    for (;;)                                  // Loop indefinitely
+    {
+        sem_wait(&beginSema1);                // Wait for signal from main thread
+        while (random.integer() % 8 != 0) {}  // Add a short, random delay
+
+        // ----- THE TRANSACTION! -----
+        X = 1;
+        asm volatile("mfence" ::: "memory");  // Prevent memory reordering
+        r1 = Y;
+
+        sem_post(&endSema);                   // Notify transaction complete
+    }
+Again, you can verify its presence by looking at the assembly code listing.
+
+    ...
+    mov    DWORD PTR _X, 1
+    mfence
+    mov    eax, DWORD PTR _Y
+    mov    DWORD PTR _r1, eax
+    ...
+With this modification, the memory reordering disappears, and we’ve still allowed both threads to run on separate CPU cores.
+
+Interestingly, mfence isn’t the only instruction which acts as a full memory barrier on x86/64. On these processors, any locked instruction, such as xchg, also acts as a full memory barrier – provided you don’t use SSE instructions or write-combined memory, which this sample doesn’t. In fact, the Microsoft C++ compiler generates xchg when you use the MemoryBarrier intrinsic, at least in Visual Studio 2008.
+
+The mfence instruction is specific to x86/64. If you want to make the code more portable, you could wrap this intrinsic in a preprocessor macro. The Linux kernel has wrapped it in a macro named smp_mb, along with related macros such as smp_rmb and smp_wmb, and provided alternate implementations on different architectures. For example, on PowerPC, smp_mb is implemented as sync.
+
+All these different CPU families, each having unique instructions to enforce memory ordering, with each compiler exposing them through different instrincs, and each cross-platform project implementing its own portability layer… none of this helps simplify lock-free programming! This is partially why the C++11 atomic library standard was recently introduced. It’s an attempt to standardize things, and make it easier to write portable lock-free code.
